@@ -23,6 +23,7 @@ export default function SearchAutocomplete({ onSelectArticle, isBusy = false }: 
   useEffect(() => {
     const trimmed = query.trim()
     if (trimmed.length < 2) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clears stale suggestions when the query gets too short
       setSuggestions([])
       setIsOpen(false)
       setIsSearching(false)

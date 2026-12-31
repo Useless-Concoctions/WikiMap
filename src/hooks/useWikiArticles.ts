@@ -128,6 +128,7 @@ export function useWikiArticles(bounds: MapBounds | null, zoom: number) {
 
     // Always show cached data immediately so the map isn't blank
     if (cached) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage can only be read after mount
       mergeArticles(cached.articles)
 
       // If the cache is still fresh, skip the network fetch entirely

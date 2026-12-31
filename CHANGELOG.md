@@ -18,6 +18,8 @@ All notable changes to this project will be documented in this file.
 - **Security**: Updated Next.js and transitive dependencies to clear all known npm vulnerabilities.
 - **Security**: Patched `@humanfs/node` (moderate, GHSA-p498-v437-472g) via `npm audit fix`.
 - **Security**: Updated Next.js, image processing and YAML libraries to patched versions.
+- **Security**: Updated Next.js to 16.4.5 to close critical remote code execution flaws, along with patched versions of the development tools.
+- **Security**: Map tile requests now only accept real tile coordinates and known map styles.
 
 ## [0.6.1] - 2026-05-12
 
