@@ -22,10 +22,10 @@ export function useArticleCategories(articles: WikiGeoResult[]) {
     }
   }
 
-  const missingIds = useMemo(
-    () => articles.filter((a) => !globalCategoryCache.has(a.pageid)).map((a) => a.pageid),
-    [articles]
-  )
+  const missingIds = useMemo(() => {
+    void fetchedCount
+    return articles.filter((a) => !globalCategoryCache.has(a.pageid)).map((a) => a.pageid)
+  }, [articles, fetchedCount])
 
   const loading = missingIds.length > 0
 

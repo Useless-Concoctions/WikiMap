@@ -30,6 +30,9 @@ interface RawMediaWikiResponse {
   query?: {
     pages?: Record<string, RawMediaWikiPage>
   }
+  continue?: {
+    clcontinue?: string
+  }
 }
 
 const CATEGORY_PREFIX = /^Category:/
@@ -77,35 +80,65 @@ function parseMediaWikiPages(
 /** Run a MediaWiki generator query that returns pages with everything the map needs. */
 async function queryPages(
   label: string,
-  generatorParams: Record<string, string>
+  generatorParams: Record<string, string>,
+  { withExtracts = true, retryIfBusy = true } = {}
 ): Promise<RawMediaWikiResponse> {
   const url = new URL('https://en.wikipedia.org/w/api.php')
   url.search = new URLSearchParams({
     action: 'query',
     ...generatorParams,
-    prop: 'coordinates|categories|info|pageimages|extracts',
-    exintro: '1',
-    explaintext: '1',
-    exchars: '400',
+    prop: `coordinates|categories|info|pageimages${withExtracts ? '|extracts' : ''}`,
+    ...(withExtracts && { exintro: '1', explaintext: '1', exchars: '400' }),
     piprop: 'thumbnail',
     pithumbsize: '400',
-    cllimit: '50',
+    // Without these, Wikipedia only fills in coordinates for the first 10 pages.
+    colimit: 'max',
+    cllimit: 'max',
+    clshow: '!hidden',
+    pilimit: 'max',
     format: 'json',
   }).toString()
 
   const res = await fetch(url.toString(), {
     headers: SERVER_WIKI_HEADERS,
-    next: { revalidate: 3600 },
+    // A retry must skip the cache, which may hold the "busy" response
+    ...(retryIfBusy ? { next: { revalidate: 3600 } } : { cache: 'no-store' as const }),
   })
 
   if (!res.ok) {
     throw new Error(`Wikipedia ${label} query failed with status ${res.status}`)
   }
 
-  return res.json()
+  const data: RawMediaWikiResponse = await res.json()
+  if (data.error?.code === 'cirrussearch-too-busy-error' && retryIfBusy) {
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    return queryPages(label, generatorParams, { withExtracts, retryIfBusy: false })
+  }
+  if (data.error && data.error.code !== 'toobig') {
+    throw new Error(`Wikipedia ${label} query failed: ${data.error.info}`)
+  }
+
+  // The page where the category limit ran out has a partial list. Drop it so the client fetches it in full.
+  const cutOffPageId = data.continue?.clcontinue?.split('|')[0]
+  const cutOffPage = cutOffPageId ? data.query?.pages?.[cutOffPageId] : undefined
+  if (cutOffPage) delete cutOffPage.categories
+
+  return data
 }
 
-export async function fetchServerBoundsArticles(
+const MAX_WIDE_RADIUS_KM = 5000
+
+/** Distance from the center of the bounds to a corner, in kilometres. */
+function boundsRadiusKm(north: number, south: number, east: number, west: number): number {
+  const kmPerDegree = 111.32
+  const centerLat = (north + south) / 2
+  const heightKm = (north - south) * kmPerDegree
+  const widthKm = (east - west) * kmPerDegree * Math.cos((centerLat * Math.PI) / 180)
+  return Math.min(MAX_WIDE_RADIUS_KM, Math.max(1, Math.ceil(Math.hypot(heightKm, widthKm) / 2)))
+}
+
+/** For areas too big for geosearch: well-known articles first, from anywhere inside the bounds. */
+async function fetchWideAreaArticles(
   north: number,
   south: number,
   east: number,
@@ -113,15 +146,42 @@ export async function fetchServerBoundsArticles(
 ): Promise<WikiGeoResult[]> {
   const centerLat = (north + south) / 2
   const centerLon = (east + west) / 2
+  const radiusKm = boundsRadiusKm(north, south, east, west)
+
+  const data = await queryPages('wide area', {
+    generator: 'search',
+    gsrsearch: `nearcoord:${radiusKm}km,${centerLat.toFixed(4)},${centerLon.toFixed(4)}`,
+    gsrlimit: '150',
+  }, { withExtracts: false })
+  return parseMediaWikiPages(data.query?.pages, centerLat, centerLon).filter(
+    (a) => a.lat <= north && a.lat >= south && a.lon <= east && a.lon >= west
+  )
+}
+
+export async function fetchServerBoundsArticles(
+  requestedNorth: number,
+  requestedSouth: number,
+  requestedEast: number,
+  requestedWest: number
+): Promise<WikiGeoResult[]> {
+  // Zoomed far out, the map can extend past the edges of the world.
+  const north = Math.min(90, requestedNorth)
+  const south = Math.max(-90, requestedSouth)
+  const east = Math.min(180, requestedEast)
+  const west = Math.max(-180, requestedWest)
+  if (north <= south || east <= west) return []
+
+  const centerLat = (north + south) / 2
+  const centerLon = (east + west) / 2
 
   const data = await queryPages('bounds', {
     generator: 'geosearch',
     ggsbbox: `${north}|${west}|${south}|${east}`,
     ggslimit: '150',
-  })
+  }, { withExtracts: false })
 
   if (data.error?.code === 'toobig') {
-    return fetchServerRadiusArticles(centerLat, centerLon, 50000)
+    return fetchWideAreaArticles(north, south, east, west)
   }
 
   return parseMediaWikiPages(data.query?.pages, centerLat, centerLon)

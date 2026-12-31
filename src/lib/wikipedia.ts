@@ -77,28 +77,35 @@ export async function fetchCategoriesForPages(
     url.searchParams.set('prop', 'categories|info')
     url.searchParams.set('pageids', batch.join('|'))
     url.searchParams.set('cllimit', '500')
+    url.searchParams.set('clshow', '!hidden')
     url.searchParams.set('format', 'json')
     url.searchParams.set('origin', '*')
 
-    const res = await fetch(url.toString())
-    if (!res.ok) throw new Error(`Wikipedia categories failed: ${res.status}`)
-    const data = (await res.json()) as {
-      query?: { pages?: Record<string, RawCategoryPage> }
-    }
-    const pages = data.query?.pages ?? {}
-    for (const pageId of batch) {
-      const page = pages[String(pageId)]
-      const cats = Array.isArray(page?.categories) ? page.categories : []
-      categories.set(
-        pageId,
-        cats.map((c) =>
-          c.title.startsWith(CATEGORY_PREFIX)
-            ? c.title.slice(CATEGORY_PREFIX.length)
-            : c.title
-        )
-      )
-      if (typeof page?.length === 'number') lengths.set(pageId, page.length)
-    }
+    for (const pageId of batch) categories.set(pageId, [])
+
+    // A batch can have more categories than fit in one response, so follow the continuation.
+    let continuation: Record<string, string> | undefined
+    do {
+      for (const [name, value] of Object.entries(continuation ?? {})) url.searchParams.set(name, value)
+
+      const res = await fetch(url.toString())
+      if (!res.ok) throw new Error(`Wikipedia categories failed: ${res.status}`)
+      const data = (await res.json()) as {
+        query?: { pages?: Record<string, RawCategoryPage> }
+        continue?: Record<string, string>
+      }
+      const pages = data.query?.pages ?? {}
+      for (const pageId of batch) {
+        const page = pages[String(pageId)]
+        for (const c of page?.categories ?? []) {
+          categories
+            .get(pageId)
+            ?.push(c.title.startsWith(CATEGORY_PREFIX) ? c.title.slice(CATEGORY_PREFIX.length) : c.title)
+        }
+        if (typeof page?.length === 'number') lengths.set(pageId, page.length)
+      }
+      continuation = data.continue
+    } while (continuation)
   }
   return { categories, lengths }
 }

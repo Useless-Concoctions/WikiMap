@@ -26,7 +26,7 @@ const createArticleIcon = (isSelected: boolean, emoji: string = '📍') =>
             <svg width="34" height="40" viewBox="0 0 28 34" fill="none" xmlns="http://www.w3.org/2000/svg" class="overflow-visible">
               <path d="M14 0C6.27 0 0 6.27 0 14c0 10.5 14 20 14 20s14-9.5 14-20c0-7.73-6.27-14-14-14z" fill="${isSelected ? '#3b82f6' : '#18181b'}" stroke="${isSelected ? '#ffffff' : '#3f3f46'}" stroke-width="1.5"/>
             </svg>
-            <span class="absolute top-[7px] text-[13px] leading-none select-none">${emoji}</span>
+            <span class="absolute z-[201] top-[7px] text-[13px] leading-none select-none">${emoji}</span>
           </div>
         </div>
       </div>
@@ -243,10 +243,15 @@ export default function MapInner() {
     const importanceWeight = Math.max(0, (15 - viewportZoom) / 10)
 
     const score = (a: WikiGeoResult) => {
-      const dist = a.dist ?? ((a.lat - centerLat) ** 2 + (a.lon - centerLon) ** 2) * 1e10
+      const dist = ((a.lat - centerLat) ** 2 + (a.lon - centerLon) ** 2) * 1e10
       const len = lengthByPageId.get(a.pageid) ?? 1000
       return dist / Math.pow(len, importanceWeight)
     }
+
+    // Articles from earlier views stay in memory, so only rank the ones on screen now
+    const inView = categoryFiltered.filter(
+      (a) => a.lat <= bounds.north && a.lat >= bounds.south && a.lon <= bounds.east && a.lon >= bounds.west
+    )
 
     let selected: WikiGeoResult[]
 
@@ -258,7 +263,7 @@ export default function MapInner() {
       const lonStep = (bounds.east - bounds.west) / GRID
       const grid = new Map<string, WikiGeoResult>()
 
-      for (const a of categoryFiltered) {
+      for (const a of inView) {
         const row = Math.min(GRID - 1, Math.floor((bounds.north - a.lat) / latStep))
         const col = Math.min(GRID - 1, Math.floor((a.lon - bounds.west) / lonStep))
         const cellKey = `${row},${col}`
@@ -268,7 +273,7 @@ export default function MapInner() {
 
       selected = [...grid.values()]
     } else {
-      selected = [...categoryFiltered].sort((a, b) => score(a) - score(b)).slice(0, maxPins)
+      selected = inView.sort((a, b) => score(a) - score(b)).slice(0, maxPins)
     }
 
     // Always include selected article if it exists and is filtered in

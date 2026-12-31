@@ -24,7 +24,7 @@ function snap(n: number): string {
   return (Math.round(n / GRID_SIZE) * GRID_SIZE).toFixed(2)
 }
 
-const CACHE_VERSION = 'v7'
+const CACHE_VERSION = 'v8'
 
 function boundsKey(b: MapBounds): string {
   return `wiki_cache_${CACHE_VERSION}_${snap(b.south)}|${snap(b.west)}|${snap(b.north)}|${snap(b.east)}`
@@ -42,27 +42,41 @@ function readCache(key: string): CacheEntry | null {
 
 function writeCache(key: string, articles: WikiGeoResult[]) {
   try {
-    const entry: CacheEntry = { articles, cachedAt: Date.now() }
-    localStorage.setItem(key, JSON.stringify(entry))
+    const cacheKeys = Object.keys(localStorage).filter((k) => k.startsWith('wiki_cache_'))
+    const isCurrent = (k: string) => k.startsWith(`wiki_cache_${CACHE_VERSION}_`)
+    cacheKeys.filter((k) => !isCurrent(k)).forEach((k) => localStorage.removeItem(k))
 
-    // Evict oldest entries if we're over the limit
-    const keys = Object.keys(localStorage).filter((k) => k.startsWith(`wiki_cache_${CACHE_VERSION}_`))
-    if (keys.length > CACHE_MAX_ENTRIES) {
-      const withTime = keys
-        .map((k) => {
-          const e = readCache(k)
-          return { key: k, cachedAt: e?.cachedAt ?? 0 }
-        })
-        .sort((a, b) => a.cachedAt - b.cachedAt)
-      localStorage.removeItem(withTime[0].key)
+    const oldestFirst = cacheKeys
+      .filter((k) => isCurrent(k) && k !== key)
+      .map((k) => ({ key: k, cachedAt: readCache(k)?.cachedAt ?? 0 }))
+      .sort((a, b) => a.cachedAt - b.cachedAt)
+      .map((e) => e.key)
+    while (oldestFirst.length >= CACHE_MAX_ENTRIES) localStorage.removeItem(oldestFirst.shift()!)
+
+    const value = JSON.stringify({ articles, cachedAt: Date.now() } satisfies CacheEntry)
+    for (;;) {
+      try {
+        localStorage.setItem(key, value)
+        return
+      } catch {
+        // Storage is full: make room by dropping the oldest entry, then try again
+        const oldest = oldestFirst.shift()
+        if (!oldest) return
+        localStorage.removeItem(oldest)
+      }
     }
   } catch {
-    // Storage full or unavailable — not critical
+    // Storage unavailable — not critical
   }
 }
 
+// Wikipedia rejects nearby-article lookups on areas much wider than this
+const MAX_QUADRANT_DEGREES = 0.18
+
 async function fetchSpread(bounds: MapBounds, zoom: number): Promise<WikiGeoResult[]> {
-  if (zoom >= 14) {
+  const quadrantDegrees = Math.max(bounds.north - bounds.south, bounds.east - bounds.west) / 2
+  // Wide views get a single search for well-known places, which is already spread out
+  if (zoom >= 14 || quadrantDegrees > MAX_QUADRANT_DEGREES) {
     return fetchArticlesInBounds(bounds.north, bounds.south, bounds.east, bounds.west)
   }
 
