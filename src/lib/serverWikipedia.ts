@@ -74,6 +74,37 @@ function parseMediaWikiPages(
   return results
 }
 
+/** Run a MediaWiki generator query that returns pages with everything the map needs. */
+async function queryPages(
+  label: string,
+  generatorParams: Record<string, string>
+): Promise<RawMediaWikiResponse> {
+  const url = new URL('https://en.wikipedia.org/w/api.php')
+  url.search = new URLSearchParams({
+    action: 'query',
+    ...generatorParams,
+    prop: 'coordinates|categories|info|pageimages|extracts',
+    exintro: '1',
+    explaintext: '1',
+    exchars: '400',
+    piprop: 'thumbnail',
+    pithumbsize: '400',
+    cllimit: '50',
+    format: 'json',
+  }).toString()
+
+  const res = await fetch(url.toString(), {
+    headers: SERVER_WIKI_HEADERS,
+    next: { revalidate: 3600 },
+  })
+
+  if (!res.ok) {
+    throw new Error(`Wikipedia ${label} query failed with status ${res.status}`)
+  }
+
+  return res.json()
+}
+
 export async function fetchServerBoundsArticles(
   north: number,
   south: number,
@@ -83,30 +114,11 @@ export async function fetchServerBoundsArticles(
   const centerLat = (north + south) / 2
   const centerLon = (east + west) / 2
 
-  const url = new URL('https://en.wikipedia.org/w/api.php')
-  url.searchParams.set('action', 'query')
-  url.searchParams.set('generator', 'geosearch')
-  url.searchParams.set('ggsbbox', `${north}|${west}|${south}|${east}`)
-  url.searchParams.set('ggslimit', '150')
-  url.searchParams.set('prop', 'coordinates|categories|info|pageimages|extracts')
-  url.searchParams.set('exintro', '1')
-  url.searchParams.set('explaintext', '1')
-  url.searchParams.set('exchars', '400')
-  url.searchParams.set('piprop', 'thumbnail')
-  url.searchParams.set('pithumbsize', '400')
-  url.searchParams.set('cllimit', '50')
-  url.searchParams.set('format', 'json')
-
-  const res = await fetch(url.toString(), {
-    headers: SERVER_WIKI_HEADERS,
-    next: { revalidate: 3600 },
+  const data = await queryPages('bounds', {
+    generator: 'geosearch',
+    ggsbbox: `${north}|${west}|${south}|${east}`,
+    ggslimit: '150',
   })
-
-  if (!res.ok) {
-    throw new Error(`Wikipedia bounds query failed with status ${res.status}`)
-  }
-
-  const data: RawMediaWikiResponse = await res.json()
 
   if (data.error?.code === 'toobig') {
     return fetchServerRadiusArticles(centerLat, centerLon, 50000)
@@ -120,31 +132,12 @@ export async function fetchServerRadiusArticles(
   lng: number,
   radiusMeters: number
 ): Promise<WikiGeoResult[]> {
-  const url = new URL('https://en.wikipedia.org/w/api.php')
-  url.searchParams.set('action', 'query')
-  url.searchParams.set('generator', 'geosearch')
-  url.searchParams.set('ggscoord', `${lat}|${lng}`)
-  url.searchParams.set('ggsradius', String(radiusMeters))
-  url.searchParams.set('ggslimit', '150')
-  url.searchParams.set('prop', 'coordinates|categories|info|pageimages|extracts')
-  url.searchParams.set('exintro', '1')
-  url.searchParams.set('explaintext', '1')
-  url.searchParams.set('exchars', '400')
-  url.searchParams.set('piprop', 'thumbnail')
-  url.searchParams.set('pithumbsize', '400')
-  url.searchParams.set('cllimit', '50')
-  url.searchParams.set('format', 'json')
-
-  const res = await fetch(url.toString(), {
-    headers: SERVER_WIKI_HEADERS,
-    next: { revalidate: 3600 },
+  const data = await queryPages('radius', {
+    generator: 'geosearch',
+    ggscoord: `${lat}|${lng}`,
+    ggsradius: String(radiusMeters),
+    ggslimit: '150',
   })
-
-  if (!res.ok) {
-    throw new Error(`Wikipedia radius query failed with status ${res.status}`)
-  }
-
-  const data: RawMediaWikiResponse = await res.json()
   return parseMediaWikiPages(data.query?.pages, lat, lng)
 }
 
@@ -152,30 +145,11 @@ export async function fetchServerSearchArticles(query: string): Promise<WikiGeoR
   const trimmed = query.trim()
   if (!trimmed) return []
 
-  const url = new URL('https://en.wikipedia.org/w/api.php')
-  url.searchParams.set('action', 'query')
-  url.searchParams.set('generator', 'search')
-  url.searchParams.set('gsrsearch', trimmed)
-  url.searchParams.set('gsrlimit', '20')
-  url.searchParams.set('prop', 'coordinates|categories|info|pageimages|extracts')
-  url.searchParams.set('exintro', '1')
-  url.searchParams.set('explaintext', '1')
-  url.searchParams.set('exchars', '400')
-  url.searchParams.set('piprop', 'thumbnail')
-  url.searchParams.set('pithumbsize', '400')
-  url.searchParams.set('cllimit', '50')
-  url.searchParams.set('format', 'json')
-
-  const res = await fetch(url.toString(), {
-    headers: SERVER_WIKI_HEADERS,
-    next: { revalidate: 3600 },
+  const data = await queryPages('search', {
+    generator: 'search',
+    gsrsearch: trimmed,
+    gsrlimit: '20',
   })
-
-  if (!res.ok) {
-    throw new Error(`Wikipedia search query failed with status ${res.status}`)
-  }
-
-  const data: RawMediaWikiResponse = await res.json()
   return parseMediaWikiPages(data.query?.pages)
 }
 

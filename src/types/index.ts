@@ -10,8 +10,6 @@ export interface MapBounds {
   west: number
 }
 
-export type Radius = 500 | 1000 | 2000
-
 export interface WikiGeoResult {
   pageid: number
   title: string
