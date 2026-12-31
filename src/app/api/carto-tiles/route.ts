@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
   const maxIndex = 2 ** (z ?? 0) - 1
   const x = parseTilePart(searchParams.get('x'), maxIndex)
   const y = parseTilePart(searchParams.get('y'), maxIndex)
-  const key = process.env.CARTO_BASEMAP_API_KEY || 'cb1_28ir_1_3f30bcf0a7156a6ee258c8be'
+  const key = process.env.CARTO_BASEMAP_API_KEY
 
   if (!style || z === null || x === null || y === null) {
     return new NextResponse('Invalid tile request', { status: 400 })
