@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 - **More Articles on the Map**: Each view now loads up to 150 nearby articles instead of 10, and zooming far out shows well-known places instead of an empty map.
+- **Pin Spread**: Street-level pins now cover the whole screen instead of bunching up in the middle.
 - **Emoji Pins**: Category emojis show on the pins again; they were hidden behind the pin shape.
 - **Loading Spinner**: The spinner in the search bar now stops once articles have loaded.
 - **Category Filters**: Articles no longer get the wrong emoji when a category only contains part of a keyword, such as Amsterdam restaurants showing as infrastructure because of "dam".

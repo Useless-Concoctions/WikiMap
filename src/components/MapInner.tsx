@@ -11,6 +11,7 @@ import { useWikiArticles } from '@/hooks/useWikiArticles'
 import { useArticleCategories } from '@/hooks/useArticleCategories'
 import { EMOJI_FILTERS, articleMatchesFilter } from '@/lib/emojiFilters'
 import { fetchRandomArticle } from '@/lib/wikipedia'
+import { CLOSE_UP_ZOOM } from '@/lib/zoom'
 import ArticlePanel from './ArticlePanel'
 import CategoryFilter from './CategoryFilter'
 import SearchAutocomplete from './SearchAutocomplete'
@@ -97,19 +98,7 @@ function CenterOnSelected({ article }: { article: WikiGeoResult | null }) {
   return null
 }
 
-// Zoom in = more detail = show more pins. Zoom out = less detail = show fewer, prioritized by distance.
-function getMaxPinsForZoom(zoom: number): number {
-  if (zoom >= 18) return 100
-  if (zoom >= 17) return 80
-  if (zoom >= 16) return 60
-  if (zoom >= 15) return 50
-  if (zoom >= 14) return 40
-  if (zoom >= 13) return 30
-  if (zoom >= 12) return 25
-  if (zoom >= 11) return 20
-  if (zoom >= 10) return 15
-  return 10
-}
+const MAX_CLOSE_UP_PINS = 100
 
 // Report visible map bounds and zoom when user pans/zooms so we load articles for what's on screen
 function MapViewportSync({
@@ -234,9 +223,7 @@ export default function MapInner() {
           const cats = categoriesByPageId.get(a.pageid) ?? a.categories ?? []
           return articleMatchesFilter(cats, activeEmojiFilter)
         })
-  // Prioritize by distance (closest first), then cap by zoom so zoom out = less detail
-  const maxPins = getMaxPinsForZoom(viewportZoom)
-  
+
   const displayArticles = useMemo(() => {
     const centerLat = (bounds.north + bounds.south) / 2
     const centerLon = (bounds.east + bounds.west) / 2
@@ -255,7 +242,7 @@ export default function MapInner() {
 
     let selected: WikiGeoResult[]
 
-    if (viewportZoom < 14) {
+    if (viewportZoom < CLOSE_UP_ZOOM) {
       // Grid-based selection: divide the viewport into cells, pick the best
       // article per cell. Finer grid = dense areas naturally get more pins.
       const GRID = 7
@@ -273,7 +260,7 @@ export default function MapInner() {
 
       selected = [...grid.values()]
     } else {
-      selected = inView.sort((a, b) => score(a) - score(b)).slice(0, maxPins)
+      selected = inView.sort((a, b) => score(a) - score(b)).slice(0, MAX_CLOSE_UP_PINS)
     }
 
     // Always include selected article if it exists and is filtered in
@@ -283,7 +270,7 @@ export default function MapInner() {
     }
 
     return selected
-  }, [categoryFiltered, maxPins, selectedArticle, bounds, lengthByPageId, viewportZoom])
+  }, [categoryFiltered, selectedArticle, bounds, lengthByPageId, viewportZoom])
 
   const articleToShow = selectedArticle
 

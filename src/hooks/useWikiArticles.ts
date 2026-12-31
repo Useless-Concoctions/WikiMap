@@ -3,31 +3,28 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { MapBounds, WikiGeoResult } from '@/types'
 import { fetchArticlesInBounds } from '@/lib/wikipedia'
+import { CLOSE_UP_ZOOM } from '@/lib/zoom'
 
 const DEBOUNCE_MS = 300
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000 // 24 hours — skip re-fetch if data is fresh
 const CACHE_MAX_ENTRIES = 50
 const MAX_ARTICLES_IN_MEMORY = 1000
-const GRID_SIZE = 0.05 // degrees — snap viewport to this grid so nearby views share cache entries
 
 interface CacheEntry {
   articles: WikiGeoResult[]
   cachedAt: number
 }
 
+const CACHE_VERSION = 'v9'
+
 /**
- * Snap a coordinate to the nearest grid line.
- * This means viewports that differ by a small pan hit the same cache key
- * instead of always being a miss.
+ * Snap the viewport to a grid that gets finer as you zoom in, so small pans share
+ * a cache entry but moving to a new area doesn't reuse the old area's articles.
  */
-function snap(n: number): string {
-  return (Math.round(n / GRID_SIZE) * GRID_SIZE).toFixed(2)
-}
-
-const CACHE_VERSION = 'v8'
-
-function boundsKey(b: MapBounds): string {
-  return `wiki_cache_${CACHE_VERSION}_${snap(b.south)}|${snap(b.west)}|${snap(b.north)}|${snap(b.east)}`
+function boundsKey(b: MapBounds, zoom: number): string {
+  const step = 0.05 / 2 ** (zoom - 12)
+  const edges = [b.south, b.west, b.north, b.east].map((n) => Math.round(n / step))
+  return `wiki_cache_${CACHE_VERSION}_${zoom}|${edges.join('|')}`
 }
 
 function readCache(key: string): CacheEntry | null {
@@ -75,12 +72,13 @@ const MAX_QUADRANT_DEGREES = 0.18
 
 async function fetchSpread(bounds: MapBounds, zoom: number): Promise<WikiGeoResult[]> {
   const quadrantDegrees = Math.max(bounds.north - bounds.south, bounds.east - bounds.west) / 2
-  // Wide views get a single search for well-known places, which is already spread out
-  if (zoom >= 14 || quadrantDegrees > MAX_QUADRANT_DEGREES) {
+  // Close-up views hold few enough articles for one request. Wide views get a single
+  // search for well-known places, which is already spread out.
+  if (zoom >= CLOSE_UP_ZOOM || quadrantDegrees > MAX_QUADRANT_DEGREES) {
     return fetchArticlesInBounds(bounds.north, bounds.south, bounds.east, bounds.west)
   }
 
-  // Zoomed out: split into quadrants and fetch each independently so we get
+  // In between: split into quadrants and fetch each independently so we get
   // geographic spread instead of 150 articles all clustered around the center.
   const midLat = (bounds.north + bounds.south) / 2
   const midLon = (bounds.east + bounds.west) / 2
@@ -137,7 +135,7 @@ export function useWikiArticles(bounds: MapBounds | null, zoom: number) {
     }
 
     const currentBounds: MapBounds = { north, south, east, west }
-    const key = boundsKey(currentBounds)
+    const key = boundsKey(currentBounds, zoom)
     const cached = readCache(key)
 
     // Always show cached data immediately so the map isn't blank
