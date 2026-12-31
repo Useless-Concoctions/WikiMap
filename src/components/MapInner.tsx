@@ -11,7 +11,7 @@ import { useWikiArticles } from '@/hooks/useWikiArticles'
 import { useArticleCategories } from '@/hooks/useArticleCategories'
 import { EMOJI_FILTERS, articleMatchesFilter } from '@/lib/emojiFilters'
 import { fetchRandomArticle } from '@/lib/wikipedia'
-import { CLOSE_UP_ZOOM } from '@/lib/zoom'
+import { selectPins } from '@/lib/selectPins'
 import ArticlePanel from './ArticlePanel'
 import CategoryFilter from './CategoryFilter'
 import SearchAutocomplete from './SearchAutocomplete'
@@ -97,8 +97,6 @@ function CenterOnSelected({ article }: { article: WikiGeoResult | null }) {
   }, [article, map])
   return null
 }
-
-const MAX_CLOSE_UP_PINS = 100
 
 // Report visible map bounds and zoom when user pans/zooms so we load articles for what's on screen
 function MapViewportSync({
@@ -224,53 +222,10 @@ export default function MapInner() {
           return articleMatchesFilter(cats, activeEmojiFilter)
         })
 
-  const displayArticles = useMemo(() => {
-    const centerLat = (bounds.north + bounds.south) / 2
-    const centerLon = (bounds.east + bounds.west) / 2
-    const importanceWeight = Math.max(0, (15 - viewportZoom) / 10)
-
-    const score = (a: WikiGeoResult) => {
-      const dist = ((a.lat - centerLat) ** 2 + (a.lon - centerLon) ** 2) * 1e10
-      const len = lengthByPageId.get(a.pageid) ?? 1000
-      return dist / Math.pow(len, importanceWeight)
-    }
-
-    // Articles from earlier views stay in memory, so only rank the ones on screen now
-    const inView = categoryFiltered.filter(
-      (a) => a.lat <= bounds.north && a.lat >= bounds.south && a.lon <= bounds.east && a.lon >= bounds.west
-    )
-
-    let selected: WikiGeoResult[]
-
-    if (viewportZoom < CLOSE_UP_ZOOM) {
-      // Grid-based selection: divide the viewport into cells, pick the best
-      // article per cell. Finer grid = dense areas naturally get more pins.
-      const GRID = 7
-      const latStep = (bounds.north - bounds.south) / GRID
-      const lonStep = (bounds.east - bounds.west) / GRID
-      const grid = new Map<string, WikiGeoResult>()
-
-      for (const a of inView) {
-        const row = Math.min(GRID - 1, Math.floor((bounds.north - a.lat) / latStep))
-        const col = Math.min(GRID - 1, Math.floor((a.lon - bounds.west) / lonStep))
-        const cellKey = `${row},${col}`
-        const existing = grid.get(cellKey)
-        if (!existing || score(a) < score(existing)) grid.set(cellKey, a)
-      }
-
-      selected = [...grid.values()]
-    } else {
-      selected = inView.sort((a, b) => score(a) - score(b)).slice(0, MAX_CLOSE_UP_PINS)
-    }
-
-    // Always include selected article if it exists and is filtered in
-    if (selectedArticle && !selected.some(a => a.pageid === selectedArticle.pageid)) {
-      const isFiltered = categoryFiltered.some(a => a.pageid === selectedArticle.pageid)
-      if (isFiltered) selected.push(selectedArticle)
-    }
-
-    return selected
-  }, [categoryFiltered, selectedArticle, bounds, lengthByPageId, viewportZoom])
+  const displayArticles = useMemo(
+    () => selectPins({ articles: categoryFiltered, bounds, zoom: viewportZoom, lengthByPageId, selectedArticle }),
+    [categoryFiltered, selectedArticle, bounds, lengthByPageId, viewportZoom]
+  )
 
   const articleToShow = selectedArticle
 

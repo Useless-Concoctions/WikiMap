@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 - **Pin Spread**: Street-level pins now cover the whole screen instead of bunching up in the middle.
 - **Emoji Pins**: Category emojis show on the pins again; they were hidden behind the pin shape.
 - **Loading Spinner**: The spinner in the search bar now stops once articles have loaded.
+- **Better Categories**: About half as many pins are left without a category, and each pin shows the category that fits it best, so subway stations no longer show as Education.
 - **Category Filters**: Articles no longer get the wrong emoji when a category only contains part of a keyword, such as Amsterdam restaurants showing as infrastructure because of "dam".
 - **Carto Basemap Tiles**: Routed tile requests through `/api/carto-tiles` proxy with API key injection and edge caching to remove the "API Key Required" watermark.
 - **Security**: Updated Next.js and transitive dependencies to clear all known npm vulnerabilities.

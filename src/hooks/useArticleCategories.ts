@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { WikiGeoResult } from '@/types'
 import { fetchCategoriesForPages } from '@/lib/wikipedia'
-import { EMOJI_FILTERS, articleMatchesFilter } from '@/lib/emojiFilters'
+import { findMainFilter } from '@/lib/emojiFilters'
 
 // Persistent cache outside the hook to survive re-renders and unmounts
 const globalCategoryCache = new Map<number, string[]>()
@@ -74,7 +74,7 @@ export function useArticleCategories(articles: WikiGeoResult[]) {
   // derive emojis for each article based on its categories
   const emojiByPageId = new Map<number, string>()
   categoriesByPageId.forEach((cats, id) => {
-    const match = EMOJI_FILTERS.find((f) => articleMatchesFilter(cats, f))
+    const match = findMainFilter(cats)
     if (match) emojiByPageId.set(id, match.emoji)
   })
 
