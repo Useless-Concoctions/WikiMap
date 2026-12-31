@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
 - **Onboarding Copy**: Changed fallback permission button from "Explore Toronto" to "Start Exploring".
 
 ### Fixed
+- **Category Filters**: Articles no longer get the wrong emoji when a category only contains part of a keyword, such as Amsterdam restaurants showing as infrastructure because of "dam".
 - **Carto Basemap Tiles**: Routed tile requests through `/api/carto-tiles` proxy with API key injection and edge caching to remove the "API Key Required" watermark.
 - **Security**: Updated Next.js and transitive dependencies to clear all known npm vulnerabilities.
 - **Security**: Patched `@humanfs/node` (moderate, GHSA-p498-v437-472g) via `npm audit fix`.

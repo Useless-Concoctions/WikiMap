@@ -11,19 +11,19 @@ export const EMOJI_FILTERS: EmojiFilter[] = [
     id: 'education',
     emoji: '🎓',
     label: 'Education',
-    keywords: ['university', 'college', 'school', 'education', 'academic', 'institute', 'faculty', 'library'],
+    keywords: ['university', 'college', 'school', 'education', 'educational', 'academic', 'institute', 'faculty', 'library'],
   },
   {
     id: 'arts-culture',
     emoji: '🏛️',
     label: 'Arts & Culture',
-    keywords: ['museum', 'gallery', 'heritage', 'historic', 'monument', 'memorial', 'landmark', 'theatre', 'theater', 'cinema', 'concert hall', 'opera', 'performing arts', 'art center', 'art centre'],
+    keywords: ['museum', 'gallery', 'heritage', 'historic', 'historical', 'monument', 'memorial', 'landmark', 'theatre', 'theater', 'amphitheatre', 'amphitheater', 'cinema', 'concert hall', 'opera', 'performing arts', 'art center', 'art centre'],
   },
   {
     id: 'nature',
     emoji: '🌳',
     label: 'Nature',
-    keywords: ['park', 'garden', 'nature', 'forest', 'conservation', 'wildlife', 'mountain', 'river', 'lake', 'beach', 'island', 'valley', 'ravine', 'reservoir'],
+    keywords: ['park', 'skatepark', 'garden', 'nature', 'forest', 'conservation', 'wildlife', 'mountain', 'river', 'lake', 'beach', 'island', 'valley', 'ravine', 'reservoir'],
   },
   {
     id: 'religion',
@@ -59,19 +59,19 @@ export const EMOJI_FILTERS: EmojiFilter[] = [
     id: 'transport',
     emoji: '🚉',
     label: 'Transport',
-    keywords: ['station', 'airport', 'port', 'metro', 'railway', 'harbor', 'harbour', 'bus terminal', 'transit'],
+    keywords: ['station', 'airport', 'port', 'seaport', 'heliport', 'metro', 'railway', 'harbor', 'harbour', 'bus terminal', 'transit', 'transport', 'transportation'],
   },
   {
     id: 'government',
     emoji: '⚖️',
     label: 'Government',
-    keywords: ['city hall', 'courthouse', 'embassy', 'parliament', 'government', 'administrative', 'municipal'],
+    keywords: ['city hall', 'courthouse', 'embassy', 'parliament', 'parliamentary', 'government', 'administrative', 'municipal', 'municipality'],
   },
   {
     id: 'military',
     emoji: '⚔️',
     label: 'Military',
-    keywords: ['fort', 'castle', 'fortress', 'battlefield', 'military', 'barracks', 'citadel', 'war memorial'],
+    keywords: ['fort', 'fortification', 'castle', 'fortress', 'battlefield', 'military', 'barracks', 'citadel', 'war memorial'],
   },
   {
     id: 'entertainment',
@@ -81,8 +81,17 @@ export const EMOJI_FILTERS: EmojiFilter[] = [
   },
 ]
 
+/** Matches a keyword as a whole word, singular or plural, so "dam" matches "Dams" but not "Amsterdam". */
+function keywordPattern(keyword: string): string {
+  return /[^aeiou]y$/.test(keyword) ? `${keyword.slice(0, -1)}(?:y|ies)` : `${keyword}(?:s|es)?`
+}
+
+const FILTER_PATTERNS = new Map(
+  EMOJI_FILTERS.map((f) => [f.id, new RegExp(`\\b(?:${f.keywords.map(keywordPattern).join('|')})\\b`, 'i')])
+)
+
 /** Returns true if any of the article's categories match the filter's keywords. */
 export function articleMatchesFilter(categories: string[], filter: EmojiFilter): boolean {
-  const lowerCats = categories.map((c) => c.toLowerCase())
-  return filter.keywords.some((kw) => lowerCats.some((cat) => cat.includes(kw)))
+  const pattern = FILTER_PATTERNS.get(filter.id)
+  return pattern !== undefined && categories.some((cat) => pattern.test(cat))
 }
